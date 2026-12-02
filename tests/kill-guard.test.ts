@@ -1,5 +1,5 @@
-import { spawn, execFile, type ChildProcess } from "node:child_process";
-import { readFileSync, symlinkSync } from "node:fs";
+import { spawn, execFile, execFileSync, type ChildProcess } from "node:child_process";
+import { readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it } from "vitest";
@@ -21,12 +21,28 @@ const alive = (child: ChildProcess): boolean => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 /** A `sleep` with a unique argument, stamped for `owner`; `group`: a process group of its own, like a gate. */
-function sleeper(tag: string, owner: string | undefined, group = false, binary = "sleep", args = [tag]): ChildProcess {
+function sleeper(tag: string, owner: string | undefined, group = false, binary = "sleep"): ChildProcess {
   const env = { ...process.env, OCTOSWARM_RUN_ID: "r1", ...(owner ? { OCTOSWARM_OWNER: owner } : {}) };
   if (!owner) delete env.OCTOSWARM_OWNER;
-  const child = spawn(binary, args, { env, detached: group, stdio: "ignore" });
+  const child = spawn(binary, [tag], { env, detached: group, stdio: "ignore" });
   started.push(child);
   return child;
+}
+
+/**
+ * An executable called `name` whose process is named `name`, for killall. Linux names a script's process
+ * after the script; a renamed symlink fails there (uutils' multi-call `sleep` refuses to run under another
+ * name, and Node 24 renames its main thread). macOS names a script's process after its interpreter, so
+ * there it is a symlink to `sleep`.
+ */
+function namedSleeper(name: string): string {
+  const binary = join(tempDir("octo-guard-bin-"), name);
+  if (process.platform === "linux") {
+    writeFileSync(binary, "#!/bin/sh\nwhile :; do sleep 1; done\n", { mode: 0o755 });
+  } else {
+    symlinkSync(execFileSync("sh", ["-c", "command -v sleep"], { encoding: "utf8" }).trim(), binary);
+  }
+  return binary;
 }
 
 async function guarded(dir: string, owner: string | undefined, command: string): Promise<{ code: number; stderr: string }> {
@@ -77,12 +93,9 @@ describe("kill guard", () => {
 
   it("killall with a signal spares the gate too, and exits 1 when nothing of the caller's matched", async () => {
     const guard = new KillGuard(tempDir("octo-guard-"));
-    // A name of its own, so the test cannot match anything else on the machine. Node, not `sleep`:
-    // a multi-call coreutils (uutils on Ubuntu 26.04) picks its applet from argv[0] and exits under any other name.
+    // A name of its own, so the test cannot match anything else on the machine.
     const name = `ogate${process.pid % 100_000}`;
-    const binary = join(tempDir("octo-guard-bin-"), name);
-    symlinkSync(process.execPath, binary);
-    const gate = sleeper("612.25", "gate:t:1", true, binary, ["-e", "setTimeout(() => {}, 612_250)"]);
+    const gate = sleeper("612.25", "gate:t:1", true, namedSleeper(name));
     await settle();
     guard.protect("gate:t:1", gate.pid!);
     const result = await guarded(guard.dir, "agent-a1", `killall -9 ${name}`);

@@ -65,10 +65,13 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl git openssh-client procps ripgrep tini \
  && rm -rf /var/lib/apt/lists/* \
  && git config --system --add safe.directory '*'
+# The --version checks fail the layer when a release is installed before its platform binary is
+# published, so a build cache never keeps a CLI that cannot start.
 RUN packages="@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} @openai/codex@${CODEX_VERSION}"; \
     if [ "$INSTALL_GEMINI" = "true" ]; then packages="$packages @google/gemini-cli@${GEMINI_VERSION}"; fi; \
     if [ "$INSTALL_OPENCODE" = "true" ]; then packages="$packages opencode-ai@${OPENCODE_VERSION}"; fi; \
-    npm install -g $packages && npm cache clean --force
+    npm install -g $packages && npm cache clean --force \
+ && claude --version && codex --version
 COPY --from=app /app /app
 RUN ln -s /app/dist/cli.js /usr/local/bin/octoswarm && chmod +x /app/dist/cli.js \
  && mkdir -p /repo && chown node:node /repo
