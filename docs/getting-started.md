@@ -31,7 +31,13 @@ subscriptions and settings.
 
 ## Install
 
-Octoswarm is not on npm yet. Build it from a clone and link it onto your `PATH`:
+```sh
+npm install -g octoswarm
+octoswarm --version
+```
+
+`npx octoswarm <command>` runs it without a global install. To run the latest `main` instead, build
+it from a clone and link it onto your `PATH`:
 
 ```sh
 git clone https://github.com/hileamlakB/octoswarm.git
@@ -39,11 +45,7 @@ cd octoswarm
 pnpm install --frozen-lockfile
 pnpm build
 npm link
-octoswarm --version
 ```
-
-Once a release is published, `npm install -g octoswarm` (or `npx octoswarm <command>`) will replace
-these steps.
 
 To run Octoswarm in Docker, or only its dashboard, see [deployment](deployment.md).
 

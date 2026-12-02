@@ -6,6 +6,25 @@ and versions follow [Semantic Versioning](https://semver.org/). New entries go u
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-01
+
+First public release.
+
+### Core
+
+- Planner and workers run in their native agent CLIs; any role can use any backend and model,
+  chosen by flag, config or the planner from what `doctor` finds.
+- One git worktree and branch per task, gates (`has-commits`, `command`), serial `--no-ff` merges
+  into an integration branch, and a fast-forward of your branch when the goal is met.
+- Shared memory (goal, plan, decisions, facts, notes, handoffs) on an orphan branch per run.
+- Crash safety: fsync'd append-only event log, atomic snapshots, run lock, work-in-progress
+  snapshots under `refs/octoswarm/wip/`, session continuation on resume, idempotent re-merges and
+  a chaos test that kills the orchestrator at random points.
+- `doctor` with model probes and a per-backend sandbox check; `runs`, `status`, `result`, `clean`,
+  `prompts`, `export-otel`.
+- Editable planner and worker prompt templates per repository.
+- Tracker UI: agent graph, task plan, timeline, memory, agent details, live logs, replay.
+
 ### Added
 
 - `planning.timeoutMinutes` (default 30) replaces the planner's hardcoded 30-minute limit, so
@@ -201,6 +220,151 @@ and versions follow [Semantic Versioning](https://semver.org/). New entries go u
   anything else. The branch follows `prune.branchRetentionDays`. `clean` keeps the worktrees but
   removes their gitignored files; `keep` restores the old behavior. `octoswarm prune` lists and
   removes them too; `attempt_pruned` and `branch_pruned` carry `reason: "merged"`.
+- `context.maxToolOutputTokens` (default 4000) caps what one shell command adds to an agent's
+  context: `BASH_MAX_OUTPUT_LENGTH` for Claude Code, `tool_output_token_limit` for Codex.
+- Worker briefs ask for tool calls under `context.pollSeconds` (240): longer commands run in the
+  background and are checked on within that. They also ask agents to read files in ranges and to
+  tail or search logs.
+- Abandoned attempts (failed or cancelled, not continued, nothing merged, no claims) have their
+  worktrees pruned during the run, every 10 minutes by default, freeing their disk. The event log is
+  never rewritten: `attempt_pruned` records each removal and the bytes freed, and the branch is kept
+  for 3 days so a retry or an `accept` recreates the worktree. `octoswarm prune [--run id]
+  [--dry-run]` lists what qualifies with sizes and removes it, through the orchestrator when the
+  run is live. Configure with `prune` (see the configuration guide).
+- A **Hide old attempts** toggle, on by default, draws each task once on the agent graph, as its
+  current or latest attempt. Earlier attempts it continued or retried (interrupted by a crash or an
+  upgrade, or superseded) fold into it: their spawns, messages and merges attach to it, their
+  messages join its thread on the message board labelled with the attempt they came from, and its
+  side panel lists every attempt with status, time, cost and whether its session was continued.
+  Abandoned attempts and their messages are left out. Totals do not change. A **N hidden** button
+  shows everything separately again.
+- `roster` coordination tool: who is running in the run, one compact line per task (task id and
+  title, agent, worker or managed, `backend:model`, status including waiting on children and
+  queued, parent, owned and claimed paths, run time and live progress), with the caller, its
+  parent and its children marked. Optional `query` (words or a path) and `includeRecent` minutes;
+  20 lines by default with the rest counted. Built from RunState, so it holds after a resume or
+  replay. The worker prompt tells agents to use it before sending and to send by task id.
+- Forked starts ([docs/forking.md](docs/forking.md)). Claude Code workers fork a warm base session
+  that holds the shared part of the worker brief, so their first request reads it from the prompt
+  cache instead of writing it. Retries on the same model continue the failed attempt's session
+  (fork or resume) with a short retry brief. `spawn` takes `fork: true` to start a managed agent
+  from its caller's session. Worker briefs put the shared part first and the task last
+  (`<!-- octoswarm:task -->` in `prompts/worker.md`). New config: `fork.enabled`, `fork.base`,
+  `fork.retries`, `fork.baseMaxAgeMinutes` and `spawn.forkDefault`. New events: `fork_base_ready`
+  and `fork_base_failed`; `agent_session` gains `forkedFrom`, `fork` and `forkedFromAgent`, and
+  `usage` gains `settled` (the backend reported the session's totals). A
+  fork's inherited usage is not counted twice. The dashboard shows each agent's cache hit rate,
+  its first request's cost and how it started, and the run's cache share and first-request cost.
+  `pnpm bench:fork` compares cold and forked starts.
+- Full autonomy (`"autonomy": "full"`, `--autonomous`): agents never ask the user. Questions go to
+  the planner (or a spawned agent's parent), which answers them in its plan's new `answers` field.
+  Each answer is recorded in `decisions.md` with its reason, and a blocked task it answers is
+  requeued with the answer. Handoffs list **Decisions made** and **Blocked on operator** instead
+  of **Needs a decision**. Operator items (new `operator.md`, memory kind `operator`) never block
+  and are shown in `blockers`, `status`, `result` and the dashboard, whose Needs-you section
+  becomes **Decisions**. `send` to `user`, `human` or `operator` reaches the planner, or the
+  parent of a spawned agent. New optional event fields: `run_started.autonomy`,
+  `run_resumed.autonomy`, `user_answer.source: "planner"` with `reason` and `agentId`. The default
+  (`ask`) is unchanged.
+- Opt-in model escalation (`escalation`, `--escalation`): a ladder of models, weakest first. A
+  failed attempt's retry runs on the next model of the ladder. Each step is logged as
+  `task_escalated` and shown in the dashboard's task panel and agent model chip. Unset, retries keep
+  the same model.
+- Dependency analysis in planning. Each task declares a kind and reason for every dependency
+  (`interface`, `data`, `file`, `order`), a size, what it `provides` and `consumes`, the files to
+  read first (`readFirst`) and its exact `tests`. The planner is told to work out dependencies up
+  front, drop ordering-only edges and break hard ones interface-first (contracts, then parallel
+  lanes, then integration). The orchestrator logs each plan's critical path, width, parallelism
+  and questionable edges, plus how complete its briefs are.
+- Plan critic (`planning.critic: auto|off`, default `auto`; `planning.criticModel`): a chain-like
+  draft with unneeded edges gets one critic pass that justifies or removes each edge.
+- `replan.onUnderutilized` (default on): a debounced planner pass when workers are idle while
+  pending tasks wait only on edges with no technical need, and an `unblock` plan action that drops
+  such edges from a task that has not started.
+- Worker briefs open with a "Start here" section (files to read, contracts, the task's tests)
+  and "Getting to the output" guidance: targeted edits, no restated code, short structured
+  handoffs, no re-verifying merged work, parallel generation of many similar pieces.
+- Dashboard: the Tasks view shows the plan's critical path, width and parallelism, dashes unneeded
+  edges and shows each edge's reason on hover; plan revisions show the parallelism change.
+
+- The tracker says how a cost was counted: "reported by CLI" or "estimated" with the price table's
+  date, in the run header, the agent panel and the result.
+- Starting runs from the dashboard, behind `octoswarm serve --allow-launch` (off by default; see
+  docs/security.md). **New run** picks a git repository under the served folders and takes a goal
+  (typed, or loaded from a file in the repository), a planner, worker models with notes, merge and
+  completion gates prefilled from `octoswarm init` suggestions, an optional title and config
+  overrides. No budget is set unless you add one. It shows a summary first, then starts
+  `octoswarm run` detached, so the run outlives the dashboard and resumes as usual. Run headers
+  get **Stop** (graceful or now) and **Resume**. Sign in with the one-time link or the token
+  `serve` prints (also saved in `~/.octoswarm/serve/<port>.token`). Every start, resume and stop
+  records who asked (`run_started.launch`, `run_resumed.launch`, `stop_requested.by`).
+- **Add task** on a running or stopped run: a title, a description, an optional model and priority.
+  By default it goes to the planner as a task request, and the planner adds it with dependencies
+  and owned paths and links it (`request` on the task). "Run it as written, now" creates the task
+  at once (`task_added`), and the planner plans around it. Requested tasks are tagged on the graph
+  and marked on the timeline.
+- `octoswarm run --goal-file <file>`. `octoswarm resume` reuses the run's recorded config file
+  when `--config` is not given.
+- Completion gates (`completionGates`, `--completion-gate`): commands run on the integration branch
+  before a run is marked complete, even when the planner set `finishWhenDone`. A failure goes back
+  to the planner with the output, and after 3 in a row the run fails. The planner brief lists the
+  gates and tells the planner not to hand the final completion check to a worker.
+- `octoswarm init` writes `.octoswarm/config.json` with merge and completion gates suggested from
+  `package.json` scripts, Makefile targets, or Cargo and Go projects.
+- Gates can be plain strings (`"gates": ["has-commits", "pnpm test"]`); `--gate` adds one for a run.
+  `doctor` lists the gates. `doctor`, the start of a run and the run log warn when no command gate or
+  no completion gate is configured. Failed gates appear in the live log with their output.
+- Feedback to the planner: `octoswarm feedback "..."` (or `steer planner`), and a Send feedback box
+  on the Goal and planner panels. Feedback starts a planning pass at once, or right after the
+  current one. The pass can `forward` tailored messages to running agents (delivered like the
+  user's own), add, cancel or `prioritize` tasks, and record decisions. Feedback is marked read in
+  the same `plan_revised` event, so it is handled exactly once. The panels, timeline and graph show
+  the feedback and its forwards.
+- Replan triggers: agents' mail to the orchestrator and new "Needs a decision" items start a
+  debounced planning pass (`replan.onMail`, `replan.onDecisions`, `replan.quietSeconds`).
+  `replan.afterMerges` adds a pass every N merges (unset by default). A task that merged with
+  caveats after a salvage starts a review pass. The planner brief lists the active triggers.
+- Planner actions on finished work: `accept` gates and merges a failed or blocked task's branch as
+  it is, without a retry. `compactDecisions` rewrites `decisions.md` into a shorter list. The brief
+  shows the file's size and path.
+- Messaging a running agent: a Message box in the details panel and `octoswarm steer`. Delivery
+  goes through hooks on Claude Code and Codex. Other backends get it by interrupting and resuming
+  the session, or at the end of the turn. Each message is delivered exactly once, also across a
+  resume. See [docs/dashboard.md](docs/dashboard.md#messaging-a-running-agent).
+- Managed agents: the `spawn`, `wait` and `status` coordination tools. A spawned child works on its
+  own branch and merges into its caller's branch, which can't finish while it has open children.
+  See [docs/coordination.md](docs/coordination.md#managed-agents).
+- Agent graph: managed and in-process badges, a kind filter and counts such as "16 agents · 6
+  managed · 10 in-process".
+- Model pool: `workerPool` entries can be `backend:model` strings or objects with a description,
+  and the planner picks a model per task by size and risk, recording why. A goal that names
+  several models restricts the run to them. Agent cards show their model, the details panel shows
+  "Why this model", and the result view breaks workers and cost down by model.
+- Parallelism stats: peak concurrent agents and workers and tree depth, in the result view and
+  `octoswarm status`. `pnpm bench:parallel` measures them on a scripted run with no API spend.
+- Gemini CLI and OpenCode backends, and a reworked Cursor adapter.
+- Tracker redesign.
+- Coordination toolkit: an optional message box and leases for agents over MCP, with commit
+  enforcement and tracker views.
+- Answering blockers and open questions from the CLI (`blockers`, `answer`) and the tracker.
+- `backends.codex.sandbox: "bypass"` for hosts where Codex's bubblewrap sandbox cannot start.
+- Projects dashboard, `octoswarm serve`: every project on a machine, a tree sidebar, a graph split
+  view and loop folders.
+- Decisions are separated from notes: only real questions with options are shown as needing you.
+- The goal in the tracker: run titles, a Goal node and panel, and run sections in the tree.
+- Subagents cut off by their parent's exit are labelled `cut_off`, and the parent's session is
+  resumed to finish their work (`recovery.maxContinuations`); Claude Code background tasks run in
+  the foreground by default (`backends.claude-code.backgroundTasks`); `scripts/deploy-remote.sh`
+  for verified deploys with rollback.
+- Cursor backend rework: brief on stdin, `--trust`, session resume, Task subagents in the tracker,
+  token usage priced from `pricing`, the account's model list in `doctor`, and an optional
+  `backends.cursor.sandbox`.
+- `--host` and `--read-only` (and `OCTOSWARM_HOST`, `OCTOSWARM_PORT`, `OCTOSWARM_READ_ONLY`,
+  `OCTOSWARM_CODEX_SANDBOX`) for running the tracker in containers and on servers.
+- Docker images: a read-only dashboard image and a `full` image with Claude Code and Codex, plus a
+  Compose example.
+- npm packaging (`npx octoswarm`, `npm install -g octoswarm`), project documentation, contribution
+  guidelines, and CI and release workflows.
 
 ### Changed
 
@@ -234,6 +398,47 @@ and versions follow [Semantic Versioning](https://semver.org/). New entries go u
   user-requested limit bind. In a live run the plan kept `concurrency` at 26 for about six hours
   while 9–36 tasks were ready, load stayed 2–5 on 32 cores, and roughly 98 task-hours of ready
   work sat idle under the cap.
+- Planning passes run in the background. The scheduling loop used to await each pass, so a worker
+  that finished during a pass did not start its gates until the pass ended, and no new tasks
+  started. Now ready tasks keep dispatching and finished attempts gate and merge while the planner
+  works; only one pass runs at a time, and triggers during a pass start a follow-up pass when it
+  finishes. Ready work still waits when the pass is reading your feedback or answers. A finished
+  plan applies in the merge queue, reconciled against the task table as it is now (`base`,
+  `reconciled`, `stopping` on `plan_revised`). On a measured 21 h run (1000+ agents, 133 passes,
+  median 1 min, p90 3 min), planners occupied 27% of up-minutes and workers that finished during a
+  pass waited 8.5 h total before gating (113 over 60 s). See [planning in the background](docs/architecture.md#planning-in-the-background).
+- No default concurrency limit: every ready task starts unless `concurrency` is set (it was 4).
+- Gates run beside the scheduling loop and in parallel across tasks; merges and applying a finished
+  plan share one serial queue. Ready tasks start while the planner re-plans.
+- The planner brief says wall time matters and asks for the shortest critical path: independent
+  units as parallel lanes, small tasks, a shared interface first, dependencies only on code a task
+  needs, small overlaps accepted (a conflict costs one resolution task), the expected critical path
+  in the summary, and no concurrency limit unless the goal sets one.
+- Workers are told to fan out a task's independent pieces at once, to subagents or to managed
+  agents (`spawn`) that can fan out again, and see the run's worker models so helpers can use the
+  cheaper ones for small pieces. `spawn`'s `backendModel` is checked against the run's worker
+  models, so a pool runner on any registered backend is accepted.
+
+- Agent graph: compact agent cards with the backend's mark, a live "what it is doing" line and
+  elapsed time; an orchestrator hub, a goal flag and an integration trunk with merge dots;
+  subagents grouped in a collapsible container under their worker; focus on hover or selection;
+  a layered, rank-aligned layout; a minimap on large runs; a richer legend.
+- Agent graph: left-to-right or top-down layout, chosen in the toolbar and remembered.
+- Agent graph on large runs: shared memory is one pill and one trunk to the orchestrator, with
+  per-agent lines (and counts) only on hover or selection; messages, merges and memory are routed
+  around cards and labels with arrowheads on node borders; bidirectional messages are one edge; a
+  wide fan-out wraps into columns top down; the camera frames the orchestrator with the running
+  agents and their neighbours instead of zooming into one card.
+- "Running 1 task(s)" reads "Running 1 task".
+- Animations: running agents' rings turn and live status dots pulse everywhere; each flow sends
+  one packet along its edge, coloured by kind, with an arrival ripple. An Animations toggle turns
+  motion off, and reduced-motion systems start with it off.
+- A CLI under `~/.octoswarm/tools` is preferred over the one on `PATH` (after flags, environment
+  variables and `backends.<id>.command`).
+- `doctor` prints each backend's binary and version, the MCP servers its agents see, and warns when
+  a model needs a newer CLI.
+- No default plan revision cap: `maxPlanRevisions` is opt-in like every other run limit.
+- The tracker stops on SIGTERM as well as SIGINT.
 
 ### Fixed
 
@@ -402,183 +607,6 @@ and versions follow [Semantic Versioning](https://semver.org/). New entries go u
   Codex reasoning tokens are no longer counted twice. Claude prices match Anthropic's list
   (Opus 5.5: $4 / $0.20 cached / $5 5-minute and $8 1-hour writes / $20). Old logs show Codex
   estimates repriced.
-
-### Security
-
-- Agents no longer inherit global MCP servers, plugin servers or account connectors. Each sees
-  the coordination server, the repository's servers and `backends.<id>.mcpAllow`;
-  `backends.<id>.mcp: "inherit"` restores the old behaviour. Global CLI files and logins are
-  never modified.
-
-### Added
-
-- `context.maxToolOutputTokens` (default 4000) caps what one shell command adds to an agent's
-  context: `BASH_MAX_OUTPUT_LENGTH` for Claude Code, `tool_output_token_limit` for Codex.
-- Worker briefs ask for tool calls under `context.pollSeconds` (240): longer commands run in the
-  background and are checked on within that. They also ask agents to read files in ranges and to
-  tail or search logs.
-- Abandoned attempts (failed or cancelled, not continued, nothing merged, no claims) have their
-  worktrees pruned during the run, every 10 minutes by default, freeing their disk. The event log is
-  never rewritten: `attempt_pruned` records each removal and the bytes freed, and the branch is kept
-  for 3 days so a retry or an `accept` recreates the worktree. `octoswarm prune [--run id]
-  [--dry-run]` lists what qualifies with sizes and removes it, through the orchestrator when the
-  run is live. Configure with `prune` (see the configuration guide).
-- A **Hide old attempts** toggle, on by default, draws each task once on the agent graph, as its
-  current or latest attempt. Earlier attempts it continued or retried (interrupted by a crash or an
-  upgrade, or superseded) fold into it: their spawns, messages and merges attach to it, their
-  messages join its thread on the message board labelled with the attempt they came from, and its
-  side panel lists every attempt with status, time, cost and whether its session was continued.
-  Abandoned attempts and their messages are left out. Totals do not change. A **N hidden** button
-  shows everything separately again.
-- `roster` coordination tool: who is running in the run, one compact line per task (task id and
-  title, agent, worker or managed, `backend:model`, status including waiting on children and
-  queued, parent, owned and claimed paths, run time and live progress), with the caller, its
-  parent and its children marked. Optional `query` (words or a path) and `includeRecent` minutes;
-  20 lines by default with the rest counted. Built from RunState, so it holds after a resume or
-  replay. The worker prompt tells agents to use it before sending and to send by task id.
-- Forked starts ([docs/forking.md](docs/forking.md)). Claude Code workers fork a warm base session
-  that holds the shared part of the worker brief, so their first request reads it from the prompt
-  cache instead of writing it. Retries on the same model continue the failed attempt's session
-  (fork or resume) with a short retry brief. `spawn` takes `fork: true` to start a managed agent
-  from its caller's session. Worker briefs put the shared part first and the task last
-  (`<!-- octoswarm:task -->` in `prompts/worker.md`). New config: `fork.enabled`, `fork.base`,
-  `fork.retries`, `fork.baseMaxAgeMinutes` and `spawn.forkDefault`. New events: `fork_base_ready`
-  and `fork_base_failed`; `agent_session` gains `forkedFrom`, `fork` and `forkedFromAgent`, and
-  `usage` gains `settled` (the backend reported the session's totals). A
-  fork's inherited usage is not counted twice. The dashboard shows each agent's cache hit rate,
-  its first request's cost and how it started, and the run's cache share and first-request cost.
-  `pnpm bench:fork` compares cold and forked starts.
-- Full autonomy (`"autonomy": "full"`, `--autonomous`): agents never ask the user. Questions go to
-  the planner (or a spawned agent's parent), which answers them in its plan's new `answers` field.
-  Each answer is recorded in `decisions.md` with its reason, and a blocked task it answers is
-  requeued with the answer. Handoffs list **Decisions made** and **Blocked on operator** instead
-  of **Needs a decision**. Operator items (new `operator.md`, memory kind `operator`) never block
-  and are shown in `blockers`, `status`, `result` and the dashboard, whose Needs-you section
-  becomes **Decisions**. `send` to `user`, `human` or `operator` reaches the planner, or the
-  parent of a spawned agent. New optional event fields: `run_started.autonomy`,
-  `run_resumed.autonomy`, `user_answer.source: "planner"` with `reason` and `agentId`. The default
-  (`ask`) is unchanged.
-- Opt-in model escalation (`escalation`, `--escalation`): a ladder of models, weakest first. A
-  failed attempt's retry runs on the next model of the ladder. Each step is logged as
-  `task_escalated` and shown in the dashboard's task panel and agent model chip. Unset, retries keep
-  the same model.
-- Dependency analysis in planning. Each task declares a kind and reason for every dependency
-  (`interface`, `data`, `file`, `order`), a size, what it `provides` and `consumes`, the files to
-  read first (`readFirst`) and its exact `tests`. The planner is told to work out dependencies up
-  front, drop ordering-only edges and break hard ones interface-first (contracts, then parallel
-  lanes, then integration). The orchestrator logs each plan's critical path, width, parallelism
-  and questionable edges, plus how complete its briefs are.
-- Plan critic (`planning.critic: auto|off`, default `auto`; `planning.criticModel`): a chain-like
-  draft with unneeded edges gets one critic pass that justifies or removes each edge.
-- `replan.onUnderutilized` (default on): a debounced planner pass when workers are idle while
-  pending tasks wait only on edges with no technical need, and an `unblock` plan action that drops
-  such edges from a task that has not started.
-- Worker briefs open with a "Start here" section (files to read, contracts, the task's tests)
-  and "Getting to the output" guidance: targeted edits, no restated code, short structured
-  handoffs, no re-verifying merged work, parallel generation of many similar pieces.
-- Dashboard: the Tasks view shows the plan's critical path, width and parallelism, dashes unneeded
-  edges and shows each edge's reason on hover; plan revisions show the parallelism change.
-
-- The tracker says how a cost was counted: "reported by CLI" or "estimated" with the price table's
-  date, in the run header, the agent panel and the result.
-- Starting runs from the dashboard, behind `octoswarm serve --allow-launch` (off by default; see
-  docs/security.md). **New run** picks a git repository under the served folders and takes a goal
-  (typed, or loaded from a file in the repository), a planner, worker models with notes, merge and
-  completion gates prefilled from `octoswarm init` suggestions, an optional title and config
-  overrides. No budget is set unless you add one. It shows a summary first, then starts
-  `octoswarm run` detached, so the run outlives the dashboard and resumes as usual. Run headers
-  get **Stop** (graceful or now) and **Resume**. Sign in with the one-time link or the token
-  `serve` prints (also saved in `~/.octoswarm/serve/<port>.token`). Every start, resume and stop
-  records who asked (`run_started.launch`, `run_resumed.launch`, `stop_requested.by`).
-- **Add task** on a running or stopped run: a title, a description, an optional model and priority.
-  By default it goes to the planner as a task request, and the planner adds it with dependencies
-  and owned paths and links it (`request` on the task). "Run it as written, now" creates the task
-  at once (`task_added`), and the planner plans around it. Requested tasks are tagged on the graph
-  and marked on the timeline.
-- `octoswarm run --goal-file <file>`. `octoswarm resume` reuses the run's recorded config file
-  when `--config` is not given.
-- Completion gates (`completionGates`, `--completion-gate`): commands run on the integration branch
-  before a run is marked complete, even when the planner set `finishWhenDone`. A failure goes back
-  to the planner with the output, and after 3 in a row the run fails. The planner brief lists the
-  gates and tells the planner not to hand the final completion check to a worker.
-- `octoswarm init` writes `.octoswarm/config.json` with merge and completion gates suggested from
-  `package.json` scripts, Makefile targets, or Cargo and Go projects.
-- Gates can be plain strings (`"gates": ["has-commits", "pnpm test"]`); `--gate` adds one for a run.
-  `doctor` lists the gates. `doctor`, the start of a run and the run log warn when no command gate or
-  no completion gate is configured. Failed gates appear in the live log with their output.
-- Feedback to the planner: `octoswarm feedback "..."` (or `steer planner`), and a Send feedback box
-  on the Goal and planner panels. Feedback starts a planning pass at once, or right after the
-  current one. The pass can `forward` tailored messages to running agents (delivered like the
-  user's own), add, cancel or `prioritize` tasks, and record decisions. Feedback is marked read in
-  the same `plan_revised` event, so it is handled exactly once. The panels, timeline and graph show
-  the feedback and its forwards.
-- Replan triggers: agents' mail to the orchestrator and new "Needs a decision" items start a
-  debounced planning pass (`replan.onMail`, `replan.onDecisions`, `replan.quietSeconds`).
-  `replan.afterMerges` adds a pass every N merges (unset by default). A task that merged with
-  caveats after a salvage starts a review pass. The planner brief lists the active triggers.
-- Planner actions on finished work: `accept` gates and merges a failed or blocked task's branch as
-  it is, without a retry. `compactDecisions` rewrites `decisions.md` into a shorter list. The brief
-  shows the file's size and path.
-- Messaging a running agent: a Message box in the details panel and `octoswarm steer`. Delivery
-  goes through hooks on Claude Code and Codex. Other backends get it by interrupting and resuming
-  the session, or at the end of the turn. Each message is delivered exactly once, also across a
-  resume. See [docs/dashboard.md](docs/dashboard.md#messaging-a-running-agent).
-- Managed agents: the `spawn`, `wait` and `status` coordination tools. A spawned child works on its
-  own branch and merges into its caller's branch, which can't finish while it has open children.
-  See [docs/coordination.md](docs/coordination.md#managed-agents).
-- Agent graph: managed and in-process badges, a kind filter and counts such as "16 agents · 6
-  managed · 10 in-process".
-- Model pool: `workerPool` entries can be `backend:model` strings or objects with a description,
-  and the planner picks a model per task by size and risk, recording why. A goal that names
-  several models restricts the run to them. Agent cards show their model, the details panel shows
-  "Why this model", and the result view breaks workers and cost down by model.
-- Parallelism stats: peak concurrent agents and workers and tree depth, in the result view and
-  `octoswarm status`. `pnpm bench:parallel` measures them on a scripted run with no API spend.
-
-### Changed
-
-- Planning passes run in the background. The scheduling loop used to await each pass, so a worker
-  that finished during a pass did not start its gates until the pass ended, and no new tasks
-  started. Now ready tasks keep dispatching and finished attempts gate and merge while the planner
-  works; only one pass runs at a time, and triggers during a pass start a follow-up pass when it
-  finishes. Ready work still waits when the pass is reading your feedback or answers. A finished
-  plan applies in the merge queue, reconciled against the task table as it is now (`base`,
-  `reconciled`, `stopping` on `plan_revised`). On a measured 21 h run (1000+ agents, 133 passes,
-  median 1 min, p90 3 min), planners occupied 27% of up-minutes and workers that finished during a
-  pass waited 8.5 h total before gating (113 over 60 s). See [planning in the background](docs/architecture.md#planning-in-the-background).
-- No default concurrency limit: every ready task starts unless `concurrency` is set (it was 4).
-- Gates run beside the scheduling loop and in parallel across tasks; merges and applying a finished
-  plan share one serial queue. Ready tasks start while the planner re-plans.
-- The planner brief says wall time matters and asks for the shortest critical path: independent
-  units as parallel lanes, small tasks, a shared interface first, dependencies only on code a task
-  needs, small overlaps accepted (a conflict costs one resolution task), the expected critical path
-  in the summary, and no concurrency limit unless the goal sets one.
-- Workers are told to fan out a task's independent pieces at once, to subagents or to managed
-  agents (`spawn`) that can fan out again, and see the run's worker models so helpers can use the
-  cheaper ones for small pieces. `spawn`'s `backendModel` is checked against the run's worker
-  models, so a pool runner on any registered backend is accepted.
-
-- Agent graph: compact agent cards with the backend's mark, a live "what it is doing" line and
-  elapsed time; an orchestrator hub, a goal flag and an integration trunk with merge dots;
-  subagents grouped in a collapsible container under their worker; focus on hover or selection;
-  a layered, rank-aligned layout; a minimap on large runs; a richer legend.
-- Agent graph: left-to-right or top-down layout, chosen in the toolbar and remembered.
-- Agent graph on large runs: shared memory is one pill and one trunk to the orchestrator, with
-  per-agent lines (and counts) only on hover or selection; messages, merges and memory are routed
-  around cards and labels with arrowheads on node borders; bidirectional messages are one edge; a
-  wide fan-out wraps into columns top down; the camera frames the orchestrator with the running
-  agents and their neighbours instead of zooming into one card.
-- "Running 1 task(s)" reads "Running 1 task".
-- Animations: running agents' rings turn and live status dots pulse everywhere; each flow sends
-  one packet along its edge, coloured by kind, with an arrival ripple. An Animations toggle turns
-  motion off, and reduced-motion systems start with it off.
-- A CLI under `~/.octoswarm/tools` is preferred over the one on `PATH` (after flags, environment
-  variables and `backends.<id>.command`).
-- `doctor` prints each backend's binary and version, the MCP servers its agents see, and warns when
-  a model needs a newer CLI.
-
-### Fixed
-
 - A resumed run no longer replays as finished. `run_resumed` clears the earlier session's end time
   and finish reason and marks the orchestrator as running again. Before, status views showed
   "running 0.0 h" and a failed orchestrator node for the whole resumed session.
@@ -619,65 +647,19 @@ and versions follow [Semantic Versioning](https://semver.org/). New entries go u
   coordination server's tools are now pre-approved (only that server).
 - Replays no longer flicker: nodes keep their identity across steps, enter animations run only
   for new nodes, steps fold only new events and the view stops chasing every step.
-
-## [0.1.0]
-
-First public release.
-
-### Core
-
-- Planner and workers run in their native agent CLIs; any role can use any backend and model,
-  chosen by flag, config or the planner from what `doctor` finds.
-- One git worktree and branch per task, gates (`has-commits`, `command`), serial `--no-ff` merges
-  into an integration branch, and a fast-forward of your branch when the goal is met.
-- Shared memory (goal, plan, decisions, facts, notes, handoffs) on an orphan branch per run.
-- Crash safety: fsync'd append-only event log, atomic snapshots, run lock, work-in-progress
-  snapshots under `refs/octoswarm/wip/`, session continuation on resume, idempotent re-merges and
-  a chaos test that kills the orchestrator at random points.
-- `doctor` with model probes and a per-backend sandbox check; `runs`, `status`, `result`, `clean`,
-  `prompts`, `export-otel`.
-- Editable planner and worker prompt templates per repository.
-- Tracker UI: agent graph, task plan, timeline, memory, agent details, live logs, replay.
-
-### Added
-
-- Gemini CLI and OpenCode backends, and a reworked Cursor adapter.
-- Tracker redesign.
-- Coordination toolkit: an optional message box and leases for agents over MCP, with commit
-  enforcement and tracker views.
-- Answering blockers and open questions from the CLI (`blockers`, `answer`) and the tracker.
-- `backends.codex.sandbox: "bypass"` for hosts where Codex's bubblewrap sandbox cannot start.
-- Projects dashboard, `octoswarm serve`: every project on a machine, a tree sidebar, a graph split
-  view and loop folders.
-- Decisions are separated from notes: only real questions with options are shown as needing you.
-- The goal in the tracker: run titles, a Goal node and panel, and run sections in the tree.
-- Subagents cut off by their parent's exit are labelled `cut_off`, and the parent's session is
-  resumed to finish their work (`recovery.maxContinuations`); Claude Code background tasks run in
-  the foreground by default (`backends.claude-code.backgroundTasks`); `scripts/deploy-remote.sh`
-  for verified deploys with rollback.
-- Cursor backend rework: brief on stdin, `--trust`, session resume, Task subagents in the tracker,
-  token usage priced from `pricing`, the account's model list in `doctor`, and an optional
-  `backends.cursor.sandbox`.
-- `--host` and `--read-only` (and `OCTOSWARM_HOST`, `OCTOSWARM_PORT`, `OCTOSWARM_READ_ONLY`,
-  `OCTOSWARM_CODEX_SANDBOX`) for running the tracker in containers and on servers.
-- Docker images: a read-only dashboard image and a `full` image with Claude Code and Codex, plus a
-  Compose example.
-- npm packaging (`npx octoswarm`, `npm install -g octoswarm`), project documentation, contribution
-  guidelines, and CI and release workflows.
-
-### Changed
-
-- No default plan revision cap: `maxPlanRevisions` is opt-in like every other run limit.
-- The tracker stops on SIGTERM as well as SIGINT.
-
-### Fixed
-
 - Wall time and status line for resumed runs in the projects dashboard.
 - Fail fast on unusable sandboxes and missing git identity; clearer Ctrl-C logging, status titles,
   temp directory cleanup, disk space checks and final cost.
 - A resumed backend session's cost is counted once, and older logs are corrected when displayed.
 - Work-in-progress snapshots and new memory branches no longer fail where git has no identity
   configured.
+
+### Security
+
+- Agents no longer inherit global MCP servers, plugin servers or account connectors. Each sees
+  the coordination server, the repository's servers and `backends.<id>.mcpAllow`;
+  `backends.<id>.mcp: "inherit"` restores the old behaviour. Global CLI files and logins are
+  never modified.
 
 [Unreleased]: https://github.com/hileamlakB/octoswarm/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/hileamlakB/octoswarm/releases/tag/v0.1.0

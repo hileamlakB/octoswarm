@@ -21,18 +21,14 @@ merged so far on the integration branch at the right.
 ## Install
 
 You need Node.js 22 or newer, git, and at least one of the supported agent CLIs, installed and
-logged in. Octoswarm runs on Linux and macOS. There is no npm release yet, so build it from a
-clone:
+logged in. Octoswarm runs on Linux and macOS.
 
 ```sh
-git clone https://github.com/hileamlakB/octoswarm.git
-cd octoswarm
-pnpm install --frozen-lockfile
-pnpm build
-npm link        # puts `octoswarm` on your PATH
+npm install -g octoswarm    # or run any command with npx octoswarm <command>
 ```
 
-To run it in Docker instead, see [deployment](docs/deployment.md).
+To build from source, or run it in Docker, see [getting started](docs/getting-started.md#install)
+and [deployment](docs/deployment.md).
 
 ## Quick start
 
@@ -49,8 +45,9 @@ completes, your branch is fast-forwarded to the result and `octoswarm result` sa
 `octoswarm serve` starts one dashboard for every project on the machine, on port 4318.
 
 [`examples/quickstart`](examples/quickstart) is a tiny project with one failing test, for a first
-run that costs very little. From the clone, `octoswarm replay examples/demo` opens a generated
-run in the dashboard without calling any model.
+run that costs very little. `octoswarm replay "$(npm root -g)/octoswarm/examples/demo"` (or
+`octoswarm replay examples/demo` from a clone) opens a generated run in the dashboard without
+calling any model.
 
 ## How it works
 
