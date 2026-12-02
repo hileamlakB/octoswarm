@@ -1,0 +1,18 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.tgz
+.DS_Store
+
+# Keys and local run state
+.env
+.env.*
+!.env.example
+runs/
+worktrees/
+.octoswarm/runs/
+.octoswarm/worktrees/
+
+# Operator notes and research kept out of the public repository
+internal/

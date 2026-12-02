@@ -1,0 +1,47 @@
+# Octoswarm with Docker Compose. See docs/deployment.md.
+#
+#   Dashboard over every project in ./projects (read-only):
+#     PROJECTS_DIR=/srv/projects docker compose up -d dashboard
+#     open http://localhost:4317
+#
+#   A run inside the container, on the repository in REPO_DIR (default: this folder):
+#     REPO_DIR=~/work/api docker compose run --rm --service-ports run run "Add integration tests"
+#     open http://localhost:4318
+#
+# Ports are published on the host's loopback only. To reach them from another machine, use an
+# SSH tunnel (ssh -L 4317:127.0.0.1:4317 host) rather than publishing them on 0.0.0.0.
+
+services:
+  dashboard:
+    image: ghcr.io/hileamlakb/octoswarm:latest
+    build:
+      context: .
+      target: dashboard
+    command: ["serve", "--root", "/projects"]
+    ports:
+      - "127.0.0.1:4317:4317"
+    volumes:
+      - "${PROJECTS_DIR:-./projects}:/projects:ro"
+    restart: unless-stopped
+
+  run:
+    profiles: ["run"]
+    image: ghcr.io/hileamlakb/octoswarm:full
+    build:
+      context: .
+      target: full
+    volumes:
+      - "${REPO_DIR:-.}:/repo"
+      # Optional: reuse CLI logins instead of API keys.
+      # - "~/.codex:/home/node/.codex"
+      # - "~/.claude:/home/node/.claude"
+    env_file:
+      - path: .env
+        required: false
+    ports:
+      - "127.0.0.1:4318:4317"
+    stdin_open: true
+    tty: true
+    # SIGTERM starts a graceful stop; give running agents time to wrap up. A run killed
+    # anyway resumes with `octoswarm resume`.
+    stop_grace_period: 2m

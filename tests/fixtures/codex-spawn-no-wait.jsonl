@@ -1,0 +1,8 @@
+{"type":"thread.started","thread_id":"thread-root-0002"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I'll have a sub-agent write the parser tests while I implement."}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"thread-root-0002","receiver_thread_ids":["thread-child-bbbb"],"prompt":"Write unit tests for src/parse.ts","agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"thread-root-0002","receiver_thread_ids":["thread-child-bbbb"],"prompt":"Write unit tests for src/parse.ts","agents_states":{"thread-child-bbbb":{"status":"running","message":null}},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_2","type":"file_change","changes":[{"path":"src/parse.ts","kind":"update"}],"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"agent_message","text":"Implemented the parser. The test sub-agent is still running; I'll wire its tests in once it reports back."}}
+{"type":"turn.completed","usage":{"input_tokens":20000,"cached_input_tokens":15000,"output_tokens":800,"reasoning_output_tokens":200}}

@@ -1,0 +1,12 @@
+{"type":"thread.started","thread_id":"thread-root-0001"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I'll split this: one sub-agent writes tests while I implement."}}
+{"type":"item.started","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"thread-root-0001","receiver_thread_ids":["thread-child-aaaa"],"prompt":"Write unit tests for src/parse.ts","agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_1","type":"collab_tool_call","tool":"spawn_agent","sender_thread_id":"thread-root-0001","receiver_thread_ids":["thread-child-aaaa"],"prompt":"Write unit tests for src/parse.ts","agents_states":{"thread-child-aaaa":{"status":"running","message":null}},"status":"completed"}}
+{"type":"item.started","item":{"id":"item_2","type":"command_execution","command":"/bin/bash -lc 'npm test'","aggregated_output":"","exit_code":null,"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_2","type":"command_execution","command":"/bin/bash -lc 'npm test'","aggregated_output":"3 passing\n","exit_code":0,"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_3","type":"file_change","changes":[{"path":"src/parse.ts","kind":"update"},{"path":"src/index.ts","kind":"add"}],"status":"completed"}}
+{"type":"item.started","item":{"id":"item_4","type":"collab_tool_call","tool":"wait","sender_thread_id":"thread-root-0001","receiver_thread_ids":["thread-child-aaaa"],"prompt":null,"agents_states":{},"status":"in_progress"}}
+{"type":"item.completed","item":{"id":"item_4","type":"collab_tool_call","tool":"wait","sender_thread_id":"thread-root-0001","receiver_thread_ids":["thread-child-aaaa"],"prompt":null,"agents_states":{"thread-child-aaaa":{"status":"completed","message":"Added 6 tests in tests/parse.test.ts"}},"status":"completed"}}
+{"type":"item.completed","item":{"id":"item_5","type":"agent_message","text":"Done. Implementation and tests are in place."}}
+{"type":"turn.completed","usage":{"input_tokens":20000,"cached_input_tokens":15000,"output_tokens":800,"reasoning_output_tokens":200}}

@@ -1,0 +1,70 @@
+name: Bug report
+description: Something does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste API keys, `.env` contents or private code.
+        For security issues, use private reporting instead (see SECURITY.md).
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. octoswarm run "..." --planner ... --worker ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Octoswarm version
+      description: Output of `octoswarm --version`
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it
+      options:
+        - npm / npx
+        - Docker (dashboard image)
+        - Docker (full image)
+        - From source
+    validations:
+      required: true
+  - type: checkboxes
+    id: backends
+    attributes:
+      label: Backends involved
+      options:
+        - label: Claude Code
+        - label: Codex
+        - label: Cursor CLI
+        - label: Gemini CLI
+        - label: OpenCode
+  - type: textarea
+    id: doctor
+    attributes:
+      label: octoswarm doctor
+      description: Output of `octoswarm doctor` (it prints key names only, never values).
+      render: text
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or events
+      description: Relevant terminal output, or the lines of `.octoswarm/runs/<run>/events.jsonl` around the problem. Remove anything private.
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: OS and Node.js version
+      placeholder: Ubuntu 24.04, Node 22.11

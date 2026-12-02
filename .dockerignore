@@ -1,0 +1,21 @@
+# Only what the Dockerfile copies: package files, src, ui, prompts, examples, LICENSE, NOTICE.
+.git
+.github
+node_modules
+dist
+coverage
+internal
+docs
+tests
+scripts
+*.log
+.DS_Store
+
+# Never send keys or local run state to the build context.
+.env
+.env.*
+.octoswarm
+runs
+worktrees
+*.pem
+*.key

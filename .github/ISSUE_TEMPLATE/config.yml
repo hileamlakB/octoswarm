@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/hileamlakB/octoswarm/security/advisories/new
+    about: Please report vulnerabilities privately, not as issues.
+  - name: Documentation
+    url: https://github.com/hileamlakB/octoswarm/tree/main/docs
+    about: Getting started, configuration, backends, deployment and troubleshooting.

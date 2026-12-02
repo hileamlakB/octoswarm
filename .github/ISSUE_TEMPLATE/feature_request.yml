@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest a change or a new capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What you would like Octoswarm to do. Commands, flags or UI you have in mind.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives and workarounds
+      description: Anything you tried, including steering with the goal or a config change.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Orchestration and planning
+        - Backends and adapters
+        - Tracker or projects dashboard
+        - Coordination (messages, leases)
+        - Crash safety and resume
+        - Docker and deployment
+        - Docs
+        - Other

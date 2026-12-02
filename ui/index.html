@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Octoswarm</title>
+    <script>
+      (function () {
+        var params = new URLSearchParams(location.search);
+        try {
+          var theme = params.get("theme") || localStorage.getItem("octoswarm.theme");
+          if (theme !== "light" && theme !== "dark") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+          document.documentElement.dataset.theme = theme;
+        } catch (error) {}
+        // Ask for the run's first screen now, not after the scripts load (api.ts fetchSnapshot picks it up).
+        var run = params.get("run");
+        if (!run || params.has("at") || params.get("split") === "1" || params.get("replay") === "1") return;
+        var project = params.get("project");
+        var url = (project ? "/api/projects/" + encodeURIComponent(project) : "/api") + "/runs/" + encodeURIComponent(run) + "/state?lite=1";
+        window.__octoswarmFirst = {
+          url: url,
+          response: fetch(url)
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .catch(function () { return null; }),
+        };
+      })();
+    </script>
+    <style>
+      .boot { position: fixed; inset: 0; display: flex; background: #f6f5f3; }
+      [data-theme="dark"] .boot { background: #0f0f10; }
+      .boot-side { width: 248px; flex: none; border-right: 1px solid rgba(120, 113, 108, 0.16); }
+      .boot-main { flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px; }
+      .boot-line { height: 14px; width: 320px; border-radius: 6px; }
+      .boot-stats { display: flex; gap: 12px; }
+      .boot-stat { height: 56px; width: 132px; border-radius: 10px; }
+      .boot-canvas { flex: 1; border-radius: 12px; }
+      .boot-line, .boot-stat, .boot-canvas { background: rgba(120, 113, 108, 0.1); animation: boot-pulse 1.4s ease-in-out infinite; }
+      @keyframes boot-pulse { 50% { opacity: 0.55; } }
+      @media (max-width: 900px) { .boot-side { display: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" aria-busy="true" aria-label="Loading">
+        <div class="boot-side"></div>
+        <div class="boot-main">
+          <div class="boot-line"></div>
+          <div class="boot-stats"><div class="boot-stat"></div><div class="boot-stat"></div><div class="boot-stat"></div><div class="boot-stat"></div></div>
+          <div class="boot-canvas"></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

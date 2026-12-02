@@ -1,0 +1,10 @@
+{"type":"init","session_id":"synthetic-delegation","model":"auto"}
+{"type":"message","role":"assistant","content":"Investigating first.","delta":true}
+{"type":"tool_use","tool_name":"invoke_agent","tool_id":"native-delegation-1","parameters":{"agent_name":"codebase_investigator","prompt":"Find the parser entry point"}}
+{"type":"tool_result","tool_id":"native-delegation-1","status":"success","output":"Parser is in src/parse.ts"}
+{"type":"tool_use","tool_name":"read_file","tool_id":"read-2","parameters":{"file_path":"src/missing.ts"}}
+{"type":"tool_result","tool_id":"read-2","status":"error","error":{"type":"FILE_NOT_FOUND","message":"File not found"}}
+{"type":"error","severity":"warning","message":"Recovered after missing optional file"}
+{"type":"message","role":"assistant","content":"The parser is ","delta":true}
+{"type":"message","role":"assistant","content":"in src/parse.ts.","delta":true}
+{"type":"result","status":"success","stats":{"total_tokens":180,"input_tokens":150,"output_tokens":30,"cached":60,"input":90,"duration_ms":1200,"tool_calls":2,"models":{"gemini-pro":{"total_tokens":120,"input_tokens":100,"output_tokens":20,"cached":40,"input":60},"gemini-flash":{"total_tokens":60,"input_tokens":50,"output_tokens":10,"cached":20,"input":30}}}}

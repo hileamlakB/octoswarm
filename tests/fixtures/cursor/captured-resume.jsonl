@@ -1,0 +1,6 @@
+{"type":"system","subtype":"init","apiKeySource":"login","cwd":"/repo","session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5","model":"Composer 2.5 Fast","permissionMode":"default"}
+{"type":"user","message":{"role":"user","content":[{"type":"text","text":"What file did you create a moment ago? One line."}]},"session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5"}
+{"type":"thinking","subtype":"delta","text":"The","session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5","timestamp_ms":1792317533000}
+{"type":"thinking","subtype":"completed","session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5","timestamp_ms":1792317533266}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"I created `b.txt` with the contents `world`."}]},"session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5"}
+{"type":"result","subtype":"success","duration_ms":1907,"duration_api_ms":1907,"is_error":false,"result":"I created `b.txt` with the contents `world`.","session_id":"6d3477ac-07d0-485c-97f6-2948d08aebf5","request_id":"b33e0152-beda-4fd5-9a17-e116e4f6d0b6","usage":{"inputTokens":160,"outputTokens":45,"cacheReadTokens":15200,"cacheWriteTokens":0}}

@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - name: Pack, install and smoke-test the npm tarball
+        run: |
+          npm pack --pack-destination "$RUNNER_TEMP"
+          npm install -g --prefix "$RUNNER_TEMP/prefix" "$RUNNER_TEMP"/octoswarm-*.tgz
+          export PATH="$RUNNER_TEMP/prefix/bin:$PATH"
+          octoswarm --version
+          repo="$RUNNER_TEMP/smoke"
+          git init -q -b main "$repo"
+          echo "# smoke" > "$repo/README.md"
+          git -C "$repo" add . && git -C "$repo" -c user.name=ci -c user.email=ci@example.com commit -qm init
+          octoswarm run "Append a line to SMOKE.md" --repo "$repo" --solo --worker claude-code:stub \
+            --claude-bin "$PWD/tests/smoke/stub-claude.mjs" --no-preflight --no-ui
+          grep -q "stub agent ran" "$repo/SMOKE.md"
+
+  docker:
+    name: Docker build (no push)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the dashboard image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: dashboard
+          push: false
+          load: true
+          tags: octoswarm:ci
+          cache-from: type=gha,scope=dashboard
+          cache-to: type=gha,mode=max,scope=dashboard
+      - name: Build the full image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: full
+          push: false
+          load: true
+          tags: octoswarm:ci-full
+          cache-from: type=gha,scope=full
+          cache-to: type=gha,mode=max,scope=full
+      - name: Smoke-test the dashboard image
+        run: |
+          mkdir -p "$RUNNER_TEMP/projects/demo/.octoswarm/runs/demo"
+          cp examples/demo/* "$RUNNER_TEMP/projects/demo/.octoswarm/runs/demo/"
+          docker run -d --name dash -p 127.0.0.1:4317:4317 -v "$RUNNER_TEMP/projects:/projects:ro" octoswarm:ci serve --root /projects
+          for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:4317/api/info && break; sleep 1; done
+          curl -fsS http://127.0.0.1:4317/api/projects | grep -q '"id":"demo"'
+          docker rm -f dash
+      - name: Smoke-test the full image
+        run: |
+          docker run --rm octoswarm:ci-full --version
+          docker run --rm --entrypoint sh octoswarm:ci-full -c 'claude --version && codex --version && git --version'
+          repo="$RUNNER_TEMP/smoke"
+          git init -q -b main "$repo"
+          echo "# smoke" > "$repo/README.md"
+          git -C "$repo" add . && git -C "$repo" -c user.name=ci -c user.email=ci@example.com commit -qm init
+          chmod -R a+rwX "$repo"
+          docker run --rm -v "$repo:/repo" -v "$PWD/tests/smoke:/smoke:ro" octoswarm:ci-full \
+            run "Append a line to SMOKE.md" --solo --worker claude-code:stub --claude-bin /smoke/stub-claude.mjs --no-preflight --no-ui
+          grep -q "stub agent ran" "$repo/SMOKE.md"
